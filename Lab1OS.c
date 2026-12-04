@@ -5,7 +5,6 @@
 
 #define N_EVENTS 5
 
-/* Произвольные "несериализуемые" данные события. */
 typedef struct {
     int id;
     char text[64];
@@ -13,7 +12,7 @@ typedef struct {
 
 typedef struct {
     int id;
-    Payload *payload;   /* передаём указатель, а не копию */
+    Payload *payload; 
 } Event;
 
 typedef struct {
@@ -21,8 +20,8 @@ typedef struct {
     pthread_cond_t cond;
 
     Event *data;
-    int ready;          /* предикат: событие готово к обработке */
-    int stop;           /* пора завершать потребителя */
+    int ready;          
+    int stop;          
 } Monitor;
 
 static void monitor_init(Monitor *m)
@@ -45,7 +44,7 @@ static void *producer(void *arg)
     Monitor *m = (Monitor *)arg;
 
     for (int i = 1; i <= N_EVENTS; ++i) {
-        sleep(1); /* задержка 1 секунда */
+        sleep(1); 
 
         Event *e = malloc(sizeof(*e));
         Payload *p = malloc(sizeof(*p));
@@ -63,8 +62,6 @@ static void *producer(void *arg)
 
         pthread_mutex_lock(&m->mutex);
 
-        /* Ждём, пока потребитель заберёт предыдущее событие.
-           Это гарантирует чередование сообщений. */
         while (m->ready && !m->stop) {
             pthread_cond_wait(&m->cond, &m->mutex);
         }
@@ -96,8 +93,6 @@ static void *consumer(void *arg)
     for (;;) {
         pthread_mutex_lock(&m->mutex);
 
-        /* Проверка в цикле обязательна:
-           возможны ложные пробуждения и сигнал до wait(). */
         while (!m->ready && !m->stop) {
             pthread_cond_wait(&m->cond, &m->mutex);
         }
@@ -111,18 +106,13 @@ static void *consumer(void *arg)
         m->data = NULL;
         m->ready = 0;
 
-        /* Печатаем под мьютексом, чтобы порядок сообщений
-           "отправлено / обработано" не нарушался. */
         printf("Потребитель: событие %d обработано\n", e->id);
         fflush(stdout);
 
-        /* Будим поставщика: место свободно. */
         pthread_cond_signal(&m->cond);
 
         pthread_mutex_unlock(&m->mutex);
 
-        /* Обработка вне критической секции.
-           Данные не сериализуются — работаем с указателем. */
         free(e->payload);
         free(e);
     }
@@ -142,8 +132,6 @@ int main(void)
 
     pthread_join(tp, NULL);
 
-    /* Поставщик закончил. Разрешаем потребителю выйти,
-       если он ждёт. */
     pthread_mutex_lock(&m.mutex);
     m.stop = 1;
     pthread_cond_broadcast(&m.cond);
